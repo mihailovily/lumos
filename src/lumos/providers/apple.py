@@ -7,7 +7,7 @@ import httpx
 
 from ..models import AudioFormat, MediaItem, Source
 from ..security import UserError, validate_wrapper
-from .base import Provider
+from .base import Provider, collection_summary
 
 
 def apple_item(obj):
@@ -98,7 +98,21 @@ class AppleProvider(Provider):
                 items = [apple_item(i) for i in data.get("data", [])]
                 return items[0].title if items else "Трек", items
             response = await (api.get_album(sid) if kind == "album" else api.get_playlist(sid))
-            title = response.get("data", [{}])[0].get("attributes", {}).get("name", "Музыка")
+            resource = response.get("data", [{}])[0]
+            attributes = resource.get("attributes", {})
+            title = attributes.get("name", "Музыка")
+            summary = apple_item(resource)
+            description = attributes.get("description") or attributes.get("editorialNotes") or {}
+            self.collection = collection_summary(
+                kind,
+                title,
+                summary.artist,
+                summary.artwork,
+                description.get("standard", description.get("short", ""))
+                if isinstance(description, dict)
+                else description,
+                attributes.get("releaseDate") if kind == "album" else None,
+            )
             iterator = api.iter_album_tracks(sid) if kind == "album" else api.iter_playlist_tracks(sid)
             return title, [apple_item(i) async for i in iterator if i.get("type") == "songs"]
 

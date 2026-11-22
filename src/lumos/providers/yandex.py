@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 
 from ..models import AudioFormat, MediaItem, Source
 from ..security import UserError
-from .base import Provider, bounded_thread
+from .base import Provider, bounded_thread, collection_summary, cover_url
 
 
 def yandex_item(track):
@@ -98,6 +98,13 @@ class YandexProvider(Provider):
                 return tracks[0].title, [yandex_item(t) for t in tracks]
             if match := re.search(r"/album/(\d+)", path):
                 album = client.albums_with_tracks(match[1])
+                self.collection = collection_summary(
+                    "album",
+                    album.title,
+                    ", ".join(a.name for a in album.artists or []),
+                    cover_url(getattr(album, "cover_uri", "")),
+                    year=getattr(album, "year", None),
+                )
                 return album.title, [yandex_item(t) for volume in album.volumes or [] for t in volume]
             if match := re.search(r"/users/([^/]+)/playlists/(\d+)", path):
                 playlist = client.users_playlists(match[2], match[1])
@@ -105,6 +112,15 @@ class YandexProvider(Provider):
                 playlist = client.playlist(match[1])
             else:
                 raise UserError("Нужна ссылка на трек, альбом или плейлист Яндекс Музыки.")
+            cover = getattr(playlist, "cover", None)
+            owner = getattr(playlist, "owner", None)
+            self.collection = collection_summary(
+                "playlist",
+                playlist.title,
+                getattr(owner, "name", "") or getattr(owner, "login", ""),
+                cover_url(getattr(cover, "uri", "")),
+                getattr(playlist, "description", ""),
+            )
             short = playlist.fetch_tracks()
             full = []
             for offset in range(0, len(short), 50):

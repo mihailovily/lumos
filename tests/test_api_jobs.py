@@ -148,3 +148,30 @@ def test_publication_creates_complete_file(tmp_path):
     publish_file(source, target)
     assert target.read_bytes() == source.read_bytes()
     assert not list(tmp_path.glob("*.part"))
+
+
+def test_resolve_exposes_collection_cover_without_replacing_track_cover(
+    tmp_path, secrets, item, fmt, monkeypatch
+):
+    from lumos import app as app_module
+    from lumos.models import CollectionSummary
+
+    provider = FakeProvider(item, fmt)
+    provider.collection = CollectionSummary(
+        kind="playlist",
+        title="Collection",
+        artist="Owner",
+        artwork="https://example.test/playlist.jpg",
+        description="Description",
+        year="2026",
+    )
+    monkeypatch.setattr(app_module, "providers", lambda *_: {"youtube": provider})
+    with TestClient(create_app(tmp_path, secrets), base_url="http://127.0.0.1", headers=HEADERS) as client:
+        data = client.post("/api/v1/resolve", json={"url": item.url}).json()
+        assert data["title"] == "Album"
+        assert data["source"] == "youtube"
+        assert len(data["items"]) == 2
+        assert data["collection"]["artwork"] == "https://example.test/playlist.jpg"
+        assert data["collection"]["artist"] == "Owner"
+        assert data["collection"]["track_count"] == 2
+        assert data["items"][0]["artwork"] == item.artwork

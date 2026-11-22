@@ -1,8 +1,17 @@
 # Working on Lumos
 
 Lumos is a single-user Windows application: Python 3.13 / FastAPI / SQLite, React + TypeScript + Vite.
-Keep user-facing text in Russian. Match the quiet Apple Music visual reference: music artwork,
-sidebar, readable track rows, restrained red accent, accessible light and dark modes.
+Keep user-facing text in Russian. The user's Apple Music web screenshots are the visual source of truth.
+Match their layout, density, typography, surfaces, artwork, and states literally. Do not invent a landing page,
+decorative record covers, oversized slogans, promotional sections, letter-spaced labels or an alternative brand style.
+Desktop: ~260 px sidebar, cyan navigation icons, gray selection, neutral #1f1f1f dark background.
+Mobile (<768 px): 52 px header with hamburger, centered Lumos and settings; reveal navigation as a panel.
+Do not add a player. Keep all download features and explicit source/quality selection.
+References: C:/Users/mihai/OneDrive/Изображения/Screenshots/Снимок экрана 2026-11-23
+002643.png (desktop search), 002653.png (album), 002720.png (playlist),
+003039.png / 003045.png / 003057.png (mobile shell/search/menu).
+Compare screenshot content areas at equal CSS scale, excluding browser chrome. Apple HIG resolves behavior questions.
+Preserve the user's saved theme; verify dark first and also light/system.
 
 ## Layout and commands
 - `src/lumos`: API, providers, job persistence and isolated download worker.

@@ -90,3 +90,20 @@ export function duration(seconds: number) {
 export function size(bytes = 0) {
   return (bytes / 1024 / 1024).toFixed(1) + ' МБ';
 }
+
+export type CollectionSummary = {
+  kind: Item['kind'];
+  title: string;
+  artist: string;
+  artwork: string;
+  description: string;
+  year: string | null;
+  track_count?: number;
+  duration?: number;
+};
+export type Resolved = {
+  title: string;
+  source: Source;
+  items: Item[];
+  collection?: CollectionSummary;
+};

@@ -5,7 +5,7 @@ import httpx
 
 from ..models import MediaItem, Source
 from ..security import UserError
-from .base import Provider
+from .base import Provider, collection_summary
 
 
 def spotify_item(t):
@@ -60,6 +60,17 @@ class SpotifyProvider(Provider):
             data = await get(f"https://api.spotify.com/v1/{kind}s/{sid}")
             if kind == "track":
                 return data["name"], [spotify_item(data)]
+            images = data.get("images") or []
+            self.collection = collection_summary(
+                kind,
+                data["name"],
+                ", ".join(a["name"] for a in data.get("artists", []))
+                if kind == "album"
+                else data.get("owner", {}).get("display_name", ""),
+                images[0]["url"] if images else "",
+                data.get("description", ""),
+                data.get("release_date") if kind == "album" else None,
+            )
             page = data["tracks"]
             result = []
             while True:

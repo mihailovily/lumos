@@ -129,3 +129,19 @@ def test_installed_gamdl_contract():
     assert callable(AppleMusicApi.iter_album_tracks)
     with pytest.raises(Exception):
         WrapperApi.validate_info({"version": "legacy"})
+
+
+def test_collection_summary_strips_html_and_preserves_year():
+    from lumos.providers.base import collection_summary
+
+    summary = collection_summary(
+        "playlist",
+        "Playlist",
+        "Author",
+        "https://example.test/cover.jpg",
+        "<p>Rock &amp; roll</p>",
+        "2026-11-23",
+    )
+    assert summary.description == "Rock & roll"
+    assert summary.year == "2026"
+    assert summary.artwork == "https://example.test/cover.jpg"

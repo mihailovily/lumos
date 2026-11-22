@@ -1,13 +1,14 @@
 """Explicit live YouTube smoke test; never uses the user's normal library."""
 
 import json
+import os
 import sys
 from pathlib import Path
 
 import httpx
 from playwright.sync_api import expect, sync_playwright
 
-URL = "http://127.0.0.1:8765"
+URL = os.environ.get("LUMOS_QA_URL", "http://127.0.0.1:8765")
 
 
 def main():
@@ -30,9 +31,11 @@ def main():
         page.get_by_role("textbox", name="Ссылка или название музыки").fill(
             "https://www.youtube.com/watch?v=jNQXAC9IVRw"
         )
-        page.get_by_role("button", name="Найти", exact=True).click()
-        expect(page.get_by_role("button", name="Качество", exact=True)).to_be_visible(timeout=100000)
-        page.get_by_role("button", name="Качество", exact=True).click()
+        page.get_by_role("textbox", name="Ссылка или название музыки").press("Enter")
+        trigger = page.locator(".track-row").first.get_by_role("button", name="Действия:", exact=False)
+        expect(trigger).to_be_visible(timeout=100000)
+        trigger.click()
+        page.get_by_role("menuitem", name="Выбрать качество", exact=True).click()
         expect(page.locator("input[type=radio]").first).to_be_visible(timeout=100000)
         page.locator("input[type=radio]").first.check()
         page.screenshot(path=str(root / "quality-live.png"), full_page=True)

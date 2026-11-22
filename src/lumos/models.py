@@ -30,6 +30,17 @@ class MediaItem(BaseModel):
     match_note: str = ""
 
 
+class CollectionSummary(BaseModel):
+    kind: Literal["track", "album", "playlist"]
+    title: str
+    artist: str = ""
+    artwork: str = ""
+    description: str = ""
+    year: str | None = None
+    track_count: int = 0
+    duration: float = 0
+
+
 class AudioFormat(BaseModel):
     id: str
     codec: str

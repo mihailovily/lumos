@@ -4,7 +4,7 @@ from yt_dlp import YoutubeDL
 
 from ..models import AudioFormat, MediaItem, Source
 from ..security import UserError, validate_url
-from .base import Provider, bounded_thread, deno
+from .base import Provider, bounded_thread, collection_summary, deno
 
 
 def options(settings):
@@ -127,6 +127,21 @@ class YoutubeProvider(Provider):
             with YoutubeDL(opts) as ydl:
                 data = ydl.extract_info(url, download=False)
             if "entries" in data:
+                kind = (
+                    "album"
+                    if str(data.get("id", "")).startswith("OLAK")
+                    or data.get("title", "").startswith("Album - ")
+                    else "playlist"
+                )
+                summary = youtube_item(data, kind)
+                self.collection = collection_summary(
+                    kind,
+                    summary.title,
+                    summary.artist,
+                    summary.artwork,
+                    data.get("description", ""),
+                    data.get("release_year"),
+                )
                 return data.get("title", "Плейлист"), [youtube_item(i) for i in data["entries"] if i]
             return data.get("title", "Трек"), [youtube_item(data)]
 

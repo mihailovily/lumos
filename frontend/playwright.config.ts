@@ -9,7 +9,7 @@ export default defineConfig({
   workers: 1,
   timeout: 30000,
   use: {
-    baseURL: 'http://127.0.0.1:8765',
+    baseURL: process.env.LUMOS_QA_URL || 'http://127.0.0.1:8765',
     browserName: 'chromium',
     channel: 'msedge',
     headless: true,
@@ -18,7 +18,7 @@ export default defineConfig({
   webServer: {
     command: `"${path.join(root, '.venv', 'Scripts', 'python.exe')}" -m lumos.launcher --no-browser`,
     cwd: root,
-    url: 'http://127.0.0.1:8765/api/v1/health',
+    url: (process.env.LUMOS_QA_URL || 'http://127.0.0.1:8765') + '/api/v1/health',
     reuseExistingServer: true,
     env: { LUMOS_DATA_DIR: path.join(root, '.local', 'qa', 'browser-data') },
     timeout: 30000,

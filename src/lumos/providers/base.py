@@ -2,7 +2,7 @@ import asyncio
 import shutil
 from pathlib import Path
 
-from ..models import MediaItem
+from ..models import CollectionSummary, MediaItem
 from ..security import UserError
 
 
@@ -11,6 +11,7 @@ class Provider:
 
     def __init__(self, secrets, settings):
         self.secrets, self.settings = secrets, settings
+        self.collection: CollectionSummary | None = None
 
     async def search(self, query: str, kind: str) -> list[MediaItem]:
         return []
@@ -47,3 +48,25 @@ def deno(settings) -> str | None:
         return settings.deno_path
     bundled = Path(__file__).resolve().parents[3] / ".local" / "tools" / "deno.exe"
     return str(bundled) if bundled.is_file() else shutil.which("deno")
+
+
+def collection_summary(kind, title, artist="", artwork="", description="", year=None):
+    import html
+    import re
+
+    return CollectionSummary(
+        kind=kind,
+        title=title,
+        artist=artist or "",
+        artwork=artwork or "",
+        description=html.unescape(re.sub(r"<[^>]*>", "", description or "")),
+        year=str(year)[:4] if year else None,
+    )
+
+
+def cover_url(value):
+    if not value:
+        return ""
+    return (value if value.startswith("https://") else "https://" + value.lstrip("/")).replace(
+        "%%", "600x600"
+    )

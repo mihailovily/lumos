@@ -18,7 +18,15 @@ from pydantic import BaseModel, Field
 
 from .jobs import JobRunner
 from .matching import match
-from .models import AppleChallenge, AppleLogin, BatchRequest, CredentialRequest, ResolveRequest, Settings
+from .models import (
+    AppleChallenge,
+    AppleLogin,
+    BatchRequest,
+    CollectionSummary,
+    CredentialRequest,
+    ResolveRequest,
+    Settings,
+)
 from .providers import providers
 from .providers.base import deno, ffmpeg
 from .security import Secrets, UserError, download_root, public_error, validate_url, validate_wrapper
@@ -235,9 +243,28 @@ def create_app(data_root: Path | None = None, secrets=None):
             if "yandex" in host
             else "youtube"
         )
+        provider = providers(secrets, store.settings())[source]
         async with asyncio.timeout(100):
-            title, items = await providers(secrets, store.settings())[source].resolve(url)
-        return {"title": title, "source": source, "items": remember(items)}
+            title, items = await provider.resolve(url)
+        collection = getattr(provider, "collection", None)
+        if collection is None:
+            kind = (
+                "playlist"
+                if "playlist" in url
+                else "album"
+                if "/album/" in url and "/track/" not in url and "?i=" not in url
+                else "track"
+            )
+            first = items[0] if items else None
+            collection = CollectionSummary(
+                kind=kind,
+                title=title,
+                artist=first.artist if first and kind != "playlist" else "",
+                artwork=first.artwork if first and kind != "playlist" else "",
+            )
+        collection.track_count = len(items)
+        collection.duration = sum(item.duration for item in items)
+        return {"title": title, "source": source, "items": remember(items), "collection": collection}
 
     async def search_source(sid, source, provider, body):
         try:
