@@ -1,0 +1,35 @@
+# Working on Lumos
+
+Lumos is a single-user Windows application: Python 3.13 / FastAPI / SQLite, React + TypeScript + Vite.
+Keep user-facing text in Russian. Match the quiet Apple Music visual reference: music artwork,
+sidebar, readable track rows, restrained red accent, accessible light and dark modes.
+
+## Layout and commands
+- `src/lumos`: API, providers, job persistence and isolated download worker.
+- `frontend`: React UI. Production build is served by FastAPI; no Node server is needed at runtime.
+- `tests`: isolated unit/API/provider-contract tests. No tests may require an account by default.
+- `.local`: ignored runtime data and default downloads. Never put secrets in this directory.
+- Install: `python -m venv .venv`, `.venv\Scripts\python -m pip install -r requirements.lock`,
+  `.venv\Scripts\python -m pip install --no-deps -e .`, then `npm ci --prefix frontend`.
+- Check: `.venv\Scripts\python -m pytest`, `.venv\Scripts\ruff check .`,
+  `npm run build --prefix frontend`, `git diff --check`.
+- Run: `start.cmd` or `.venv\Scripts\python -m lumos.launcher`.
+
+## Invariants
+- Bind only to 127.0.0.1. Validate Host, Origin, input URLs, local wrapper addresses and output paths.
+- Provider input and output models are shared. Keep credentials out of models, SQLite, events and logs.
+- Store tokens through OS keyring (Windows Credential Manager); never add plaintext fallback storage.
+- Spawn tools with argument arrays, `shell=False`. Downloads run in cancellable subprocesses.
+- Never mark a codec or quality as available until probed. Never silently downgrade a selected format.
+- Lossy audio must never be converted to FLAC/ALAC and labelled lossless. Verify the resulting file.
+- Source selection is always manual. Show differing editions, remix/live/remaster and uncertain matches.
+- Do not expose provider media URLs, session credentials or decryption material to the browser.
+- Existing files are not overwritten. Cancelled/incomplete files stay outside the library.
+- Preserve LICENSE, existing Git remote and unrelated user edits.
+- Do not commit, push, deploy or leave test servers running unless the user explicitly asks.
+
+## Verification
+Cover URL validation, edition matching, quality downgrade rejection, persistence/restart, cancellation,
+partial failures, missing tools and expired authentication. Inspect desktop/mobile and both themes.
+Distinguish mocked/provider-contract checks from actual authenticated downloads in every delivery report.
+Do not claim Apple Music or Yandex is verified without an actual account-backed download.
