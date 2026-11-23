@@ -22,11 +22,13 @@ const navigation = [
 export function Shell({
   page,
   navigate,
+  onHome,
   activeCount,
   children,
 }: {
   page: Page;
   navigate: (page: Page) => void;
+  onHome: () => void;
   activeCount: number;
   children: ReactNode;
 }) {
@@ -97,8 +99,14 @@ export function Shell({
         К содержимому
       </a>
       <aside className="sidebar">
-        <button className="brand" onClick={() => go('search')}>
-          Lumos
+        <button
+          className="brand"
+          onClick={() => {
+            setOpen(false);
+            onHome();
+          }}
+        >
+          lumos
         </button>
         <nav aria-label="Главная навигация">{links()}</nav>
         <nav className="sidebar-bottom" aria-label="Настройки приложения">
@@ -116,8 +124,14 @@ export function Shell({
         >
           {open ? <X size={25} /> : <List size={27} />}
         </button>
-        <button className="mobile-brand" onClick={() => go('search')}>
-          Lumos
+        <button
+          className="mobile-brand"
+          onClick={() => {
+            setOpen(false);
+            onHome();
+          }}
+        >
+          lumos
         </button>
         <button
           className="icon-button mobile-settings"

@@ -145,3 +145,41 @@ def test_collection_summary_strips_html_and_preserves_year():
     assert summary.description == "Rock & roll"
     assert summary.year == "2026"
     assert summary.artwork == "https://example.test/cover.jpg"
+
+
+@pytest.mark.asyncio
+async def test_youtube_channel_does_not_break_track_search(monkeypatch, secrets, tmp_path):
+    from lumos.providers import youtube
+
+    class FakeDL:
+        def __init__(self, *_):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def extract_info(self, *_args, **_kwargs):
+            return {
+                "entries": [
+                    {
+                        "id": "channel",
+                        "ie_key": "YoutubeTab",
+                        "url": "https://www.youtube.com/channel/channel",
+                    },
+                    {
+                        "id": "abc",
+                        "ie_key": "Youtube",
+                        "title": "Good",
+                        "url": "https://www.youtube.com/watch?v=abc",
+                    },
+                    {"id": "bad", "ie_key": "Youtube", "url": "https://example.com/watch?v=bad"},
+                ]
+            }
+
+    monkeypatch.setattr(youtube, "YoutubeDL", FakeDL)
+    provider = YoutubeProvider(secrets, Settings(download_dir=str(tmp_path)))
+    found = await provider.search("saypink", "track")
+    assert len(found) == 1 and found[0].source_id == "abc"

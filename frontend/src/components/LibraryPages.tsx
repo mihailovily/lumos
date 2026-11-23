@@ -5,6 +5,7 @@ import {
   DownloadSimple,
   FolderOpen,
   X,
+  Trash,
 } from '@phosphor-icons/react';
 import type { Job } from '../api';
 import { names, size } from '../api';
@@ -16,9 +17,12 @@ export function DownloadsPage({
   onSearch,
 }: {
   jobs: Job[];
-  action: (path: string) => void;
+  action: (path: string, method?: string) => void;
   onSearch: () => void;
 }) {
+  const visibleJobs = jobs.filter((job) => !job.history_hidden);
+  const files = jobs.filter((job) => job.status === 'complete');
+  const active = jobs.some((job) => ['queued', 'running'].includes(job.status));
   const statuses: Record<string, string> = {
     complete: 'Готово',
     failed: 'Ошибка',
@@ -29,10 +33,40 @@ export function DownloadsPage({
   };
   return (
     <section className="standard-page">
-      <PageHeading title="Загрузки" description="Прогресс и история скачивания" />
-      {jobs.length ? (
+      <div className="downloads-heading">
+        <PageHeading title="Загрузки" description="Прогресс и история скачивания" />
+        <ActionMenu
+          label="Управление загрузками"
+          actions={[
+            {
+              label: 'Очистить историю',
+              disabled: !visibleJobs.some((job) => !['running', 'queued'].includes(job.status)),
+              onClick: () => action('/jobs/clear-history'),
+            },
+            {
+              label: 'Отменить все загрузки',
+              disabled: !active,
+              onClick: () => action('/jobs/cancel-all'),
+            },
+            {
+              label: 'Удалить скачанные файлы',
+              danger: true,
+              disabled: !files.length,
+              onClick: () => {
+                if (
+                  window.confirm(
+                    `Удалить скачанные файлы (${files.length}, ${size(files.reduce((sum, job) => sum + (job.actual.size || 0), 0))})? Файлы будут удалены с диска.`,
+                  )
+                )
+                  action('/files/delete-all');
+              },
+            },
+          ]}
+        />
+      </div>
+      {visibleJobs.length ? (
         <div className="jobs-list">
-          {jobs.map((job) => (
+          {visibleJobs.map((job) => (
             <article className="job-row" key={job.id}>
               <Artwork item={job.item} />
               <div className="job-info">
@@ -77,6 +111,10 @@ export function DownloadsPage({
                             icon: <ArrowClockwise size={17} />,
                             onClick: () => action('/jobs/' + job.id + '/retry'),
                           },
+                          {
+                            label: 'Убрать из истории',
+                            onClick: () => action('/jobs/' + job.id + '/history', 'DELETE'),
+                          },
                         ]
                       : [
                           {
@@ -88,6 +126,19 @@ export function DownloadsPage({
                             label: 'Показать в папке',
                             icon: <FolderOpen size={17} />,
                             onClick: () => action('/files/' + job.id + '/reveal'),
+                          },
+                          {
+                            label: 'Убрать из истории',
+                            onClick: () => action('/jobs/' + job.id + '/history', 'DELETE'),
+                          },
+                          {
+                            label: 'Удалить файл',
+                            danger: true,
+                            icon: <Trash size={17} />,
+                            onClick: () => {
+                              if (window.confirm('Удалить файл «' + job.item.title + '» с диска?'))
+                                action('/files/' + job.id, 'DELETE');
+                            },
                           },
                         ]
                 }
@@ -107,7 +158,13 @@ export function DownloadsPage({
   );
 }
 
-export function LibraryPage({ jobs, action }: { jobs: Job[]; action: (path: string) => void }) {
+export function LibraryPage({
+  jobs,
+  action,
+}: {
+  jobs: Job[];
+  action: (path: string, method?: string) => void;
+}) {
   const files = jobs.filter((job) => job.status === 'complete');
   return (
     <section className="standard-page">
@@ -134,6 +191,15 @@ export function LibraryPage({ jobs, action }: { jobs: Job[]; action: (path: stri
                       label: 'Показать в папке',
                       icon: <FolderOpen size={17} />,
                       onClick: () => action('/files/' + job.id + '/reveal'),
+                    },
+                    {
+                      label: 'Удалить файл',
+                      danger: true,
+                      icon: <Trash size={17} />,
+                      onClick: () => {
+                        if (window.confirm('Удалить файл «' + job.item.title + '» с диска?'))
+                          action('/files/' + job.id, 'DELETE');
+                      },
                     },
                   ]}
                 />

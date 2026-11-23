@@ -24,6 +24,7 @@ from .models import (
     BatchRequest,
     CollectionSummary,
     CredentialRequest,
+    FileDeleteRequest,
     ResolveRequest,
     Settings,
 )
@@ -336,6 +337,36 @@ def create_app(data_root: Path | None = None, secrets=None):
             await runner.enqueue(job)
             jobs.append(job)
         return jobs
+
+    @app.post("/api/v1/jobs/clear-history")
+    async def clear_history():
+        store.hide_history()
+        events.publish("jobs", {})
+        return {"ok": True}
+
+    @app.post("/api/v1/jobs/cancel-all")
+    async def cancel_all():
+        return {"results": await runner.cancel_all()}
+
+    @app.delete("/api/v1/jobs/{jid}/history")
+    async def hide_history(jid: str):
+        job = store.job(jid)
+        if not job:
+            raise UserError("Загрузка не найдена.", "not_found", 404)
+        if job["status"] in ("queued", "running"):
+            raise UserError("Сначала отмени загрузку.", "active_job", 409)
+        store.hide_history(jid)
+        events.publish("jobs", {})
+        return {"ok": True}
+
+    @app.post("/api/v1/files/delete-all")
+    async def delete_all_files(body: FileDeleteRequest):
+        ids = list(dict.fromkeys(body.ids))
+        return {"results": runner.delete_files(ids)}
+
+    @app.delete("/api/v1/files/{jid}")
+    async def delete_file(jid: str):
+        return {"results": runner.delete_files([jid])}
 
     @app.post("/api/v1/jobs/{jid}/cancel")
     async def cancel(jid: str):

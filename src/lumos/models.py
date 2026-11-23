@@ -85,3 +85,7 @@ class AppleLogin(BaseModel):
 class AppleChallenge(BaseModel):
     challenge_id: str = Field(min_length=1, max_length=500)
     code: str = Field(pattern=r"^\d{6}$")
+
+
+class FileDeleteRequest(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=5000)

@@ -29,9 +29,11 @@ export type Job = {
   item: Item;
   format: Format;
   status: string;
+  history_hidden?: boolean | number;
   progress: number;
   stage: string;
   error: string;
+  error_code?: string;
   path: string;
   filename?: string;
   actual: {

@@ -13,7 +13,8 @@ def options(settings):
         "no_warnings": True,
         "skip_download": True,
         "socket_timeout": 15,
-        "retries": 1,
+        "retries": 3,
+        "fragment_retries": 3,
         "extractor_retries": 1,
         "noplaylist": True,
         "logger": QuietLogger(),
@@ -103,7 +104,15 @@ class YoutubeProvider(Provider):
                 data = ydl.extract_info(target, download=False)
             entries = [i for i in data.get("entries", []) if i]
             if kind == "track":
-                return [youtube_item(i) for i in entries]
+                tracks = []
+                for entry in entries:
+                    if entry.get("ie_key") not in (None, "Youtube"):
+                        continue
+                    try:
+                        tracks.append(youtube_item(entry))
+                    except UserError:
+                        continue
+                return tracks
             result = []
             for entry in entries[:6]:
                 url = validate_url(entry.get("url", ""))

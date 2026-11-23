@@ -91,8 +91,48 @@ class JobRunner:
         job = self.store.job(jid)
         if not job or job["status"] not in ("failed", "cancelled", "interrupted"):
             raise UserError("Эту загрузку нельзя повторить.")
-        self.store.update(jid, status="queued", progress=0, error="", stage="В очереди")
+        self.store.update(
+            jid, status="queued", progress=0, error="", error_code="", stage="В очереди", history_hidden=0
+        )
         await self.enqueue(self.store.job(jid))
+
+    async def cancel_all(self):
+        results = []
+        for job in self.store.jobs():
+            if job["status"] in ("running", "queued"):
+                await self.cancel(job["id"])
+                results.append({"id": job["id"], "ok": True})
+        return results
+
+    def delete_files(self, ids):
+        # Only database-owned paths are accepted. Never traverse a link or directory.
+        results = []
+        for jid in ids:
+            try:
+                job = self.store.job(jid)
+                if not job or job["status"] != "complete" or not job["path"]:
+                    raise UserError("Готовый файл не найден.", "not_found", 404)
+                path = Path(job["path"])
+                if not path.is_absolute() or any(
+                    p.is_symlink() or (hasattr(p, "is_junction") and p.is_junction())
+                    for p in (path, *path.parents)
+                ):
+                    raise UserError("Удаление файлов по ссылкам запрещено.", "invalid_path")
+                if path.exists():
+                    if not path.is_file():
+                        raise UserError("Зарегистрированный путь не является файлом.", "invalid_path")
+                    path.unlink()
+                self.store.delete_job(jid)
+                results.append({"id": jid, "ok": True})
+            except (OSError, UserError) as error:
+                message = (
+                    error.message
+                    if isinstance(error, UserError)
+                    else "Не удалось удалить файл. Возможно, он занят или нет доступа."
+                )
+                results.append({"id": jid, "ok": False, "message": message})
+        self.publish("jobs", {})
+        return results
 
     async def loop(self):
         while True:
@@ -138,7 +178,7 @@ class JobRunner:
             process.stdin.write((json.dumps(payload) + "\n").encode())
             await process.stdin.drain()
             process.stdin.close()
-            result, error = None, ""
+            result, error, error_code, error_stage = None, "", "", ""
             async with asyncio.timeout(1800):
                 while line := await process.stdout.readline():
                     if self.store.job(jid)["status"] != "running":
@@ -149,6 +189,8 @@ class JobRunner:
                         continue
                     if "error" in event:
                         error = event["error"]["message"]
+                        error_code = event["error"].get("code", "provider_error")
+                        error_stage = event.get("error_stage", "")
                     if "result" in event:
                         result = event["result"]
                     if "progress" in event:
@@ -163,7 +205,10 @@ class JobRunner:
                 return
             if process.returncode or not result:
                 raise UserError(
-                    error or "Загрузчик завершился без готового файла. Проверь подключение и компоненты."
+                    (error_stage + ": " if error_stage else "") + error
+                    if error
+                    else "Загрузчик завершился без готового файла. Проверь подключение и компоненты.",
+                    error_code or "worker_failed",
                 )
             staged = inside(Path(result["staged_path"]), stage)
             root = download_root(settings.download_dir)
@@ -201,7 +246,13 @@ class JobRunner:
             if self.store.job(jid)["status"] != "cancelled":
                 from .security import public_error
 
-                self.store.update(jid, status="failed", error=public_error(error)["message"], stage="Ошибка")
+                self.store.update(
+                    jid,
+                    status="failed",
+                    error=public_error(error)["message"],
+                    error_code=public_error(error)["code"],
+                    stage="Ошибка",
+                )
         finally:
             self.active.pop(jid, None)
             if stage.exists():

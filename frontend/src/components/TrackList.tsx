@@ -94,31 +94,44 @@ export function TrackList({ items, variant = 'search', selecting = false, ...act
               ) : variant === 'album' ? (
                 <span className="track-number">{item.track_number || index + 1}</span>
               ) : null}
-              {variant !== 'album' && <Artwork item={item} />}
-              <div className="track-info">
-                <span className="track-title">
-                  {item.title}
-                  {item.version && <span className="edition"> ({item.version})</span>}
-                </span>
-                {playlist && (
-                  <span className="track-mobile-artist">{item.artist || names[item.source]}</span>
-                )}
-                {!playlist && (
-                  <span className="track-artist">{item.artist || names[item.source]}</span>
-                )}
-                {item.match_note && (
-                  <span
-                    className={
-                      'match-note' + (item.match_note.includes('Отличается') ? ' mismatch' : '')
-                    }
-                  >
-                    {item.match_note}
-                    {item.match_score !== null
-                      ? ' · ' + Math.round(item.match_score * 100) + '%'
-                      : ''}
+              <button
+                type="button"
+                className="track-open"
+                disabled={actions.busy}
+                aria-label={
+                  (item.source === 'spotify' ? 'Найти соответствия: ' : 'Выбрать качество: ') +
+                  item.title
+                }
+                onClick={() =>
+                  item.source === 'spotify' ? actions.onCompare(item) : actions.onQuality(item)
+                }
+              >
+                {variant !== 'album' && <Artwork item={item} />}
+                <span className="track-info">
+                  <span className="track-title">
+                    {item.title}
+                    {item.version && <span className="edition"> ({item.version})</span>}
                   </span>
-                )}
-              </div>
+                  {playlist && (
+                    <span className="track-mobile-artist">{item.artist || names[item.source]}</span>
+                  )}
+                  {!playlist && (
+                    <span className="track-artist">{item.artist || names[item.source]}</span>
+                  )}
+                  {item.match_note && (
+                    <span
+                      className={
+                        'match-note' + (item.match_note.includes('Отличается') ? ' mismatch' : '')
+                      }
+                    >
+                      {item.match_note}
+                      {item.match_score !== null
+                        ? ' · ' + Math.round(item.match_score * 100) + '%'
+                        : ''}
+                    </span>
+                  )}
+                </span>
+              </button>
               {choice && (
                 <span className={'quality-badge' + (choice.format.lossless ? ' lossless' : '')}>
                   {choice.format.lossless

@@ -29,6 +29,21 @@ export function App() {
   const [modal, setModal] = useState<Item | null>(null);
   const searchId = useRef('');
   const operation = useRef(0);
+  const receiveSearch = useCallback((value: Search) => {
+    if (searchId.current !== value.id) return;
+    setSearch((previous) => {
+      if (previous?.id !== value.id) return value;
+      const sources = { ...value.sources };
+      // Each source transitions once from loading to complete/error. Older HTTP
+      // snapshots must never roll a finished source back to a spinner.
+      for (const source of Object.keys(previous.sources) as Source[]) {
+        const old = previous.sources[source];
+        if (old && old.state !== 'loading' && sources[source]?.state === 'loading')
+          sources[source] = old;
+      }
+      return { ...value, sources };
+    });
+  }, []);
   const refreshJobs = useCallback(
     () =>
       api<Job[]>('/jobs')
@@ -60,7 +75,7 @@ export function App() {
       if (id)
         void api<Search>('/search/' + id)
           .then((value) => {
-            if (mounted && searchId.current === id) setSearch(value);
+            if (mounted && searchId.current === id) receiveSearch(value);
           })
           .catch(() => {});
     };
@@ -74,7 +89,7 @@ export function App() {
       mounted = false;
       events.close();
     };
-  }, [refreshJobs, refreshConnections]);
+  }, [refreshJobs, refreshConnections, receiveSearch]);
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)');
     const update = () => {
@@ -89,12 +104,75 @@ export function App() {
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, [settings?.theme]);
+  const searchPending = Boolean(
+    search && Object.values(search.sources).some((group) => group?.state === 'loading'),
+  );
+  useEffect(() => {
+    if (!searchPending || !search) return;
+    const id = search.id;
+    const controller = new AbortController();
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const deadline = Date.now() + 65000;
+    async function poll() {
+      if (stopped || searchId.current !== id) return;
+      try {
+        const value = await api<Search>('/search/' + id, {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+        });
+        if (stopped || searchId.current !== id) return;
+        receiveSearch(value);
+        if (Object.values(value.sources).every((group) => group?.state !== 'loading')) return;
+      } catch {
+        if (stopped) return;
+      }
+      if (Date.now() >= deadline) {
+        setSearch((previous) =>
+          previous?.id !== id
+            ? previous
+            : {
+                ...previous,
+                sources: Object.fromEntries(
+                  Object.entries(previous.sources).map(([source, group]) => [
+                    source,
+                    group?.state === 'loading'
+                      ? {
+                          state: 'error',
+                          items: [],
+                          message: 'Не удалось обновить результаты. Повтори поиск.',
+                        }
+                      : group,
+                  ]),
+                ),
+              },
+        );
+        return;
+      }
+      timer = setTimeout(() => void poll(), 1000);
+    }
+    timer = setTimeout(() => void poll(), 1000);
+    return () => {
+      stopped = true;
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [search?.id, searchPending, receiveSearch]);
   useEffect(() => {
     if (notice) {
       const timer = setTimeout(() => setNotice(''), 4000);
       return () => clearTimeout(timer);
     }
   }, [notice]);
+  function home() {
+    ++operation.current;
+    searchId.current = '';
+    setSearch(null);
+    setResolved(null);
+    setQuery('');
+    setModal(null);
+    setBusy(false);
+    navigate('search');
+  }
   function navigate(next: Page) {
     setPage(next);
     setError('');
@@ -122,14 +200,14 @@ export function App() {
         });
         if (current === operation.current) {
           searchId.current = data.id;
-          setSearch(data);
+          receiveSearch(data);
           const latest = await api<Search>('/search/' + data.id);
-          if (searchId.current === data.id) setSearch(latest);
+          if (searchId.current === data.id) receiveSearch(latest);
         }
       }
       window.scrollTo(0, 0);
     } catch (e) {
-      setError(errorText(e));
+      if (current === operation.current) setError(errorText(e));
     } finally {
       if (current === operation.current) setBusy(false);
     }
@@ -175,12 +253,26 @@ export function App() {
       setBusy(false);
     }
   }
-  async function action(path: string) {
+  async function action(path: string, method = 'POST') {
+    if (busy) return;
+    setBusy(true);
     try {
-      await post(path);
+      const result = await api<{ results?: { ok: boolean; message?: string }[] }>(path, {
+        method,
+        body:
+          path === '/files/delete-all'
+            ? JSON.stringify({
+                ids: jobs.filter((job) => job.status === 'complete').map((job) => job.id),
+              })
+            : undefined,
+      });
+      const failures = result.results?.filter((entry) => !entry.ok) || [];
+      if (failures.length) setError(failures.map((entry) => entry.message).join(' '));
       await refreshJobs();
     } catch (e) {
       setError(errorText(e));
+    } finally {
+      setBusy(false);
     }
   }
   async function saveSettings(next: Settings) {
@@ -203,6 +295,7 @@ export function App() {
     <Shell
       page={page}
       navigate={navigate}
+      onHome={home}
       activeCount={jobs.filter((job) => ['running', 'queued'].includes(job.status)).length}
     >
       {error && (
@@ -247,11 +340,13 @@ export function App() {
       {page === 'downloads' && (
         <DownloadsPage
           jobs={jobs}
-          action={(path) => void action(path)}
+          action={(path, method) => void action(path, method)}
           onSearch={() => navigate('search')}
         />
       )}
-      {page === 'library' && <LibraryPage jobs={jobs} action={(path) => void action(path)} />}
+      {page === 'library' && (
+        <LibraryPage jobs={jobs} action={(path, method) => void action(path, method)} />
+      )}
       {page === 'connections' && (
         <div className="standard-page">
           <Connections

@@ -29,6 +29,11 @@ class Store:
                     path TEXT NOT NULL DEFAULT '', actual TEXT NOT NULL DEFAULT '{}',
                     created TEXT NOT NULL, updated TEXT NOT NULL);
             """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
+            if "history_hidden" not in columns:
+                db.execute("ALTER TABLE jobs ADD COLUMN history_hidden INTEGER NOT NULL DEFAULT 0")
+            if "error_code" not in columns:
+                db.execute("ALTER TABLE jobs ADD COLUMN error_code TEXT NOT NULL DEFAULT ''")
             db.execute(
                 "UPDATE jobs SET status='interrupted', stage='Загрузка прервана' WHERE status IN ('running','queued')"
             )
@@ -62,7 +67,10 @@ class Store:
                     fmt["id"],
                 ):
                     if row["status"] != "complete" or Path(row["path"]).is_file():
-                        return self.decode(row)
+                        db.execute("UPDATE jobs SET history_hidden=0 WHERE id=?", (row["id"],))
+                        existing = self.decode(row)
+                        existing["history_hidden"] = 0
+                        return existing
             jid, stamp = uuid.uuid4().hex, now()
             db.execute(
                 "INSERT INTO jobs (id,item,format,status,created,updated) VALUES (?,?,?,'queued',?,?)",
@@ -88,7 +96,7 @@ class Store:
             return [self.decode(row) for row in db.execute("SELECT * FROM jobs ORDER BY created DESC")]
 
     def update(self, jid: str, **values):
-        allowed = {"status", "progress", "stage", "error", "path", "actual"}
+        allowed = {"status", "progress", "stage", "error", "path", "actual", "history_hidden", "error_code"}
         assert set(values) <= allowed
         if "actual" in values:
             values["actual"] = json.dumps(values["actual"])
@@ -98,3 +106,15 @@ class Store:
                 "UPDATE jobs SET " + ",".join(f"{k}=?" for k in values) + " WHERE id=?",
                 (*values.values(), jid),
             )
+
+    def hide_history(self, jid=None):
+        with self.lock, self.connect() as db:
+            query = "UPDATE jobs SET history_hidden=1 WHERE status NOT IN ('running','queued')"
+            if jid is not None:
+                db.execute(query + " AND id=?", (jid,))
+            else:
+                db.execute(query)
+
+    def delete_job(self, jid):
+        with self.lock, self.connect() as db:
+            db.execute("DELETE FROM jobs WHERE id=? AND status='complete'", (jid,))

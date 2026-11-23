@@ -155,6 +155,32 @@ def public_error(error: Exception) -> dict:
         return {"message": "Не удалось связаться с сервисом. Проверь доступ к нему.", "code": "network"}
     if "downloaderror" in name:
         detail = str(error).lower()
+        if any(
+            part in detail
+            for part in (
+                "timed out",
+                "timeout",
+                "connection reset",
+                "remote end closed",
+                "content too short",
+                "unable to download",
+                "incomplete read",
+            )
+        ):
+            return {
+                "message": "Не удалось полностью скачать аудио. Проверь соединение и повтори загрузку.",
+                "code": "download_interrupted",
+            }
+        if "http error 403" in detail or "http error 429" in detail:
+            return {
+                "message": "YouTube временно ограничил доступ к аудио. Повтори позже или выбери другой источник.",
+                "code": "rate_limited",
+            }
+        if "ffmpeg" in detail or "postprocessing" in detail:
+            return {
+                "message": "Не удалось обработать аудио или обложку. Проверь FFmpeg в настройках.",
+                "code": "postprocessing_failed",
+            }
         if "unavailable" in detail or "private video" in detail or "removed" in detail:
             return {
                 "message": "Видео недоступно, удалено или закрыто. Проверь исходную ссылку.",

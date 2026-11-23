@@ -12,9 +12,13 @@ from .models import AudioFormat, MediaItem, Settings, Source
 from .security import Secrets, UserError, inside, public_error, validate_url
 
 PROTOCOL_OUT = sys.stdout
+CURRENT_STAGE = "Подготовка"
 
 
 def emit(**event):
+    global CURRENT_STAGE
+    if "stage" in event:
+        CURRENT_STAGE = event["stage"]
     PROTOCOL_OUT.write(json.dumps(event, ensure_ascii=True) + "\n")
     PROTOCOL_OUT.flush()
 
@@ -23,12 +27,13 @@ def verify_audio(path: Path, fmt: AudioFormat, expected_duration: float = 0):
     import mutagen
     from mutagen.flac import FLAC
     from mutagen.mp4 import MP4
+    from mutagen.oggopus import OggOpus
 
     audio = mutagen.File(path)
     if audio is None or audio.info.length <= 0:
         raise UserError("Получен повреждённый или пустой аудиофайл.", "invalid_audio")
     codec = getattr(audio.info, "codec", "") or type(audio).__name__.lower()
-    lossless = isinstance(audio, FLAC) or isinstance(audio, MP4) and codec.lower() == "alac"
+    lossless = isinstance(audio, FLAC) or isinstance(audio, MP4) and codec.lower() in {"alac", "flac"}
     if fmt.lossless != lossless:
         raise UserError(
             "Качество полученного файла отличается от выбранного. Файл не добавлен в библиотеку.",
@@ -39,7 +44,11 @@ def verify_audio(path: Path, fmt: AudioFormat, expected_duration: float = 0):
             "Вместо Hi-Res получена запись с меньшей частотой. Файл не добавлен в библиотеку.",
             "quality_changed",
         )
-    if fmt.sample_rate and getattr(audio.info, "sample_rate", 0) < fmt.sample_rate:
+    # OggOpusInfo has no sample_rate attribute; Opus decodes at 48 kHz.
+    sample_rate = 48000 if isinstance(audio, OggOpus) else getattr(audio.info, "sample_rate", 0)
+    if isinstance(audio, OggOpus):
+        codec = "opus"
+    if fmt.sample_rate and sample_rate and sample_rate < fmt.sample_rate:
         raise UserError("Частота аудиофайла ниже выбранной. Проверь качество заново.", "quality_changed")
     if expected_duration and abs(audio.info.length - expected_duration) > max(12, expected_duration * 0.1):
         raise UserError(
@@ -50,7 +59,7 @@ def verify_audio(path: Path, fmt: AudioFormat, expected_duration: float = 0):
         "codec": codec,
         "lossless": lossless,
         "duration": round(audio.info.length, 2),
-        "sample_rate": getattr(audio.info, "sample_rate", 0),
+        "sample_rate": sample_rate,
         "bit_depth": getattr(audio.info, "bits_per_sample", 0),
         "bitrate": round(getattr(audio.info, "bitrate", 0) / 1000),
         "size": path.stat().st_size,
@@ -71,12 +80,17 @@ def youtube_download(item, fmt, settings, stage):
                 stage="Скачивание аудио",
             )
 
+    def postprocess(data):
+        if data.get("status") == "started":
+            emit(progress=90, stage="Обработка аудио, обложки и тегов")
+
     opts = options(settings) | {
         "skip_download": False,
         "format": fmt.id,
         "outtmpl": str(stage / "audio.%(ext)s"),
         "ffmpeg_location": ffmpeg(settings),
         "progress_hooks": [progress],
+        "postprocessor_hooks": [postprocess],
         "writethumbnail": True,
         "postprocessors": [
             {"key": "FFmpegExtractAudio", "preferredcodec": "best"},
@@ -177,7 +191,7 @@ def main():
         try:
             run(payload)
         except Exception as error:
-            emit(error=public_error(error))
+            emit(error=public_error(error), error_stage=CURRENT_STAGE)
             return 1
     return 0
 
