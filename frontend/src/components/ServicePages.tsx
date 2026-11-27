@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowClockwise, ArrowSquareOut, Check, CircleNotch, Trash } from '@phosphor-icons/react';
 import type { Connection, Settings, Source } from '../api';
-import { api, names, post } from '../api';
+import { api, names, post, defaultSearchSources } from '../api';
 import { PageHeading, SourceIcon, Spinner, errorText } from './shared';
 
 export function Connections({
@@ -331,6 +331,7 @@ export function SettingsPage({
   save: (s: Settings) => Promise<void>;
   onError: (e: string) => void;
 }) {
+  const [sourceError, setSourceError] = useState(false);
   const [draft, setDraft] = useState(settings),
     [busy, setBusy] = useState(false),
     [diagnostics, setDiagnostics] = useState<{
@@ -358,12 +359,51 @@ export function SettingsPage({
         className="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
+          if (!draft.search_sources.length) {
+            setSourceError(true);
+            return;
+          }
+          setSourceError(false);
           setBusy(true);
           void save(draft)
             .catch((e) => onError(errorText(e)))
             .finally(() => setBusy(false));
         }}
       >
+        <section aria-labelledby="search-sources-heading">
+          <h2 id="search-sources-heading">Источники поиска</h2>
+          {defaultSearchSources.map((source) => (
+            <label className="settings-source-toggle" key={source}>
+              <span>
+                <SourceIcon source={source} />
+                {names[source]}
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label={names[source]}
+                checked={draft.search_sources.includes(source)}
+                aria-invalid={sourceError || undefined}
+                aria-describedby={sourceError ? 'search-sources-error' : undefined}
+                onChange={(event) => {
+                  const enabled = event.target.checked;
+                  setDraft((previous) => ({
+                    ...previous,
+                    search_sources: enabled
+                      ? [...previous.search_sources, source]
+                      : previous.search_sources.filter((value) => value !== source),
+                  }));
+                  setSourceError(false);
+                }}
+              />
+            </label>
+          ))}
+          {sourceError && (
+            <p className="source-selection-error" id="search-sources-error" role="alert">
+              Выбери хотя бы один источник поиска.
+            </p>
+          )}
+        </section>
         <section>
           <h2>Библиотека</h2>
           <label>

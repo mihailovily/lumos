@@ -1,3 +1,5 @@
+export type SearchSource = 'youtube' | 'yandex' | 'apple';
+export const defaultSearchSources: SearchSource[] = ['youtube', 'yandex', 'apple'];
 export type Source = 'youtube' | 'yandex' | 'apple' | 'spotify';
 export type Item = {
   id: string;
@@ -46,6 +48,7 @@ export type Job = {
   };
 };
 export type Settings = {
+  search_sources: SearchSource[];
   download_dir: string;
   theme: 'light' | 'dark' | 'system';
   storefront: string;

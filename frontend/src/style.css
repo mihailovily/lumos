@@ -446,26 +446,6 @@ main {
   font-size: 22px;
   letter-spacing: 0;
 }
-.source-filters {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.source-filters > button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-  padding: 5px 0;
-  white-space: nowrap;
-}
-.source-filters > button[aria-pressed='true'] {
-  color: var(--accent);
-}
-.source-filters > button > svg {
-  flex-shrink: 0;
-}
 .ya-icon {
   display: inline-block;
   line-height: 1;
@@ -1491,12 +1471,6 @@ summary {
     flex-direction: column;
     gap: 12px;
   }
-  .source-filters {
-    gap: 14px;
-  }
-  .source-filters > button {
-    font-size: 12px;
-  }
   .collection-view {
     margin: -32px -28px -90px;
     padding: 44px 28px 90px;
@@ -1657,23 +1631,6 @@ summary {
   }
   .search-heading h1 {
     font-size: 25px;
-  }
-  .source-filters {
-    width: 100%;
-    gap: 16px;
-    flex-wrap: wrap;
-  }
-  .source-filters > button {
-    font-size: 12px;
-    gap: 5px;
-    padding: 3px 0;
-  }
-  .source-filters > button > svg {
-    width: 14px;
-  }
-  .source-filters .ya-icon {
-    font-size: 15px;
-    min-width: 12px;
   }
   .search-empty {
     min-height: 330px;
@@ -2171,12 +2128,6 @@ summary {
   .selection-bar > span {
     font-size: 11px;
   }
-  .source-filters {
-    gap: 13px;
-  }
-  .source-filters > button {
-    font-size: 11px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -2276,4 +2227,64 @@ summary {
   .search-toolbar {
     gap: 24px;
   }
+}
+
+.settings-form .settings-source-toggle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.settings-source-toggle > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.settings-source-toggle > span > svg,
+.settings-source-toggle .ya-icon {
+  color: var(--accent);
+}
+.settings-form .settings-source-toggle input {
+  appearance: none;
+  position: relative;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--selected);
+  cursor: pointer;
+}
+.settings-source-toggle input::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.settings-source-toggle input:checked {
+  background: var(--accent);
+}
+.settings-source-toggle input:checked::before {
+  transform: translateX(14px);
+}
+.settings-source-toggle input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.source-selection-error {
+  color: var(--danger);
+  margin-top: 12px;
 }

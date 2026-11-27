@@ -1,6 +1,5 @@
 import {
   ArrowRight,
-  Check,
   ClockCounterClockwise,
   MagnifyingGlass,
   WarningCircle,
@@ -17,8 +16,6 @@ type Props = {
   setQuery: (value: string) => void;
   kind: Item['kind'];
   setKind: (value: Item['kind']) => void;
-  sources: Source[];
-  setSources: (value: Source[]) => void;
   search: Search | null;
   busy: boolean;
   jobs: Job[];
@@ -28,7 +25,6 @@ type Props = {
   onLibrary: () => void;
   actions: TrackActions;
 };
-const sourcesList: Source[] = ['youtube', 'yandex', 'apple'];
 
 function MediaGrid({ items, open }: { items: Item[]; open: (item: Item) => void }) {
   return (
@@ -57,8 +53,6 @@ export function SearchPage({
   setQuery,
   kind,
   setKind,
-  sources,
-  setSources,
   search,
   busy,
   jobs,
@@ -99,7 +93,7 @@ export function SearchPage({
           <button
             className="search-submit"
             type="submit"
-            disabled={!query.trim() || busy || !sources.length}
+            disabled={!query.trim() || busy}
             aria-label="Найти"
           >
             {busy ? <Spinner label="" /> : <ArrowRight size={18} />}
@@ -120,26 +114,6 @@ export function SearchPage({
       </form>
       <div className="search-heading">
         <h1>{search ? 'Результаты поиска' : 'Поиск'}</h1>
-        <div className="source-filters" aria-label="Источники поиска">
-          {sourcesList.map((source) => (
-            <button
-              type="button"
-              key={source}
-              aria-pressed={sources.includes(source)}
-              onClick={() =>
-                setSources(
-                  sources.includes(source)
-                    ? sources.filter((value) => value !== source)
-                    : [...sources, source],
-                )
-              }
-            >
-              <SourceIcon source={source} size={16} />
-              <span>{names[source]}</span>
-              {sources.includes(source) && <Check size={13} />}
-            </button>
-          ))}
-        </div>
       </div>
       {search ? (
         <div className="search-results">

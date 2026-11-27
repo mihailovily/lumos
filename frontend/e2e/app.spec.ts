@@ -41,6 +41,7 @@ const alac = {
 
 async function mockApi(page: Page, { formatError = false } = {}) {
   let settings = {
+    search_sources: ['youtube', 'yandex', 'apple'],
     download_dir: 'C:\Music',
     theme: 'dark',
     storefront: 'us',
@@ -153,6 +154,9 @@ async function mockApi(page: Page, { formatError = false } = {}) {
           },
         },
       };
+      search.sources = Object.fromEntries(
+        Object.entries(search.sources).filter(([source]) => body.sources.includes(source)),
+      );
       data = search;
       status = 202;
     } else if (p.startsWith('/search/')) data = search;
@@ -603,3 +607,64 @@ test('an older album snapshot cannot replace finished SSE results with spinners'
     page.getByRole('button', { name: 'Открыть Готовый альбом', exact: true }),
   ).toBeVisible();
 });
+
+for (const width of [1440, 360]) {
+  test(`source selection lives in settings and persists at ${width}px`, async ({ page }) => {
+    const errors = await mockApi(page);
+    await page.setViewportSize({ width, height: 780 });
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'YouTube', exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('Источники поиска', { exact: true })).toHaveCount(0);
+    await go(page, 'Настройки');
+    await expect(
+      page.getByRole('heading', { name: 'Источники поиска', exact: true }),
+    ).toBeVisible();
+    for (const name of ['YouTube', 'Яндекс Музыка', 'Apple Music']) {
+      await expect(page.getByRole('switch', { name, exact: true })).toBeChecked();
+      await page.getByRole('switch', { name, exact: true }).uncheck();
+    }
+    await page.getByRole('button', { name: 'Сохранить настройки', exact: true }).click();
+    await expect(
+      page.getByText('Выбери хотя бы один источник поиска.', { exact: true }),
+    ).toBeVisible();
+    await page.getByRole('switch', { name: 'YouTube', exact: true }).check();
+    const saved = page.waitForResponse(
+      (response) => response.url().endsWith('/settings') && response.request().method() === 'PUT',
+    );
+    await page.getByRole('button', { name: 'Сохранить настройки', exact: true }).click();
+    await saved;
+    await page.reload();
+    await go(page, 'Настройки');
+    await expect(page.getByRole('switch', { name: 'YouTube', exact: true })).toBeChecked();
+    await expect(
+      page.getByRole('switch', { name: 'Яндекс Музыка', exact: true }),
+    ).not.toBeChecked();
+    await expect(page.getByRole('switch', { name: 'Apple Music', exact: true })).not.toBeChecked();
+    await page
+      .getByRole('button', { name: 'lumos', exact: true })
+      .filter({ visible: true })
+      .click();
+    const requested = page.waitForRequest(
+      (request) => request.url().endsWith('/search') && request.method() === 'POST',
+    );
+    await searchFor(page);
+    expect((await requested).postDataJSON().sources).toEqual(['youtube']);
+    await expect(page.locator('.source-results')).toHaveCount(1);
+    await page
+      .locator('.track-row')
+      .first()
+      .getByRole('button', { name: /^Действия:/ })
+      .click();
+    const compare = page.waitForRequest(
+      (request) => request.url().endsWith('/search') && request.method() === 'POST',
+    );
+    await page.getByRole('menuitem', { name: 'Найти в других источниках', exact: true }).click();
+    expect((await compare).postDataJSON().sources).toEqual(['youtube']);
+    await searchFor(page, 'https://music.apple.com/us/album/test/123');
+    await expect(page.getByRole('heading', { name: 'Открытый релиз', exact: true })).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    ).toBeTruthy();
+    expect(errors).toEqual([]);
+  });
+}

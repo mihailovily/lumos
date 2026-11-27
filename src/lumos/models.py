@@ -1,7 +1,7 @@
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class Source(StrEnum):
@@ -65,6 +65,15 @@ class BatchRequest(BaseModel):
 
 
 class Settings(BaseModel):
+    search_sources: list[Literal["youtube", "yandex", "apple"]] = Field(
+        default_factory=lambda: ["youtube", "yandex", "apple"], min_length=1, max_length=3
+    )
+
+    @field_validator("search_sources")
+    @classmethod
+    def unique_sources(cls, value):
+        return list(dict.fromkeys(value))
+
     download_dir: str
     theme: Literal["light", "dark", "system"] = "system"
     storefront: str = Field(default="us", pattern=r"^[a-z]{2}$")

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle, DownloadSimple, WarningCircle, X } from '@phosphor-icons/react';
 import type { Connection, Format, Item, Job, Resolved, Search, Settings, Source } from './api';
-import { api, post } from './api';
+import { api, post, defaultSearchSources } from './api';
 import { Shell } from './components/Shell';
 import type { Page } from './components/Shell';
 import { SearchPage } from './components/SearchPage';
@@ -16,7 +16,6 @@ export function App() {
   const [page, setPage] = useState<Page>('search');
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<Item['kind']>('track');
-  const [sources, setSources] = useState<Source[]>(['youtube', 'yandex', 'apple']);
   const [search, setSearch] = useState<Search | null>(null);
   const [resolved, setResolved] = useState<Resolved | null>(null);
   const [busy, setBusy] = useState(false),
@@ -62,7 +61,8 @@ export function App() {
     let mounted = true;
     api<Settings>('/settings')
       .then((value) => {
-        if (mounted) setSettings(value);
+        if (mounted)
+          setSettings({ ...value, search_sources: value.search_sources ?? defaultSearchSources });
       })
       .catch((e) => {
         if (mounted) setError(errorText(e));
@@ -179,7 +179,7 @@ export function App() {
     window.scrollTo(0, 0);
   }
   async function runSearch(text: string, reference?: Item) {
-    if (!text.trim() || busy) return;
+    if (!text.trim() || busy || !settings) return;
     const current = ++operation.current;
     setBusy(true);
     setError('');
@@ -195,7 +195,7 @@ export function App() {
         const data = await post<Search>('/search', {
           query: text.trim(),
           kind: reference ? 'track' : kind,
-          sources,
+          sources: settings.search_sources,
           reference_id: reference?.id,
         });
         if (current === operation.current) {
@@ -276,7 +276,10 @@ export function App() {
     }
   }
   async function saveSettings(next: Settings) {
-    setSettings(await api<Settings>('/settings', { method: 'PUT', body: JSON.stringify(next) }));
+    const saved = await api<Settings>('/settings', { method: 'PUT', body: JSON.stringify(next) });
+    if (!saved.search_sources)
+      throw new Error('Перезапусти lumos, чтобы сохранить выбор источников.');
+    setSettings(saved);
     setNotice('Настройки сохранены');
   }
   const trackActions: TrackActions = {
@@ -325,10 +328,8 @@ export function App() {
             setQuery={setQuery}
             kind={kind}
             setKind={setKind}
-            sources={sources}
-            setSources={setSources}
             search={search}
-            busy={busy}
+            busy={busy || !settings}
             jobs={jobs}
             run={(value) => void runSearch(value)}
             open={openItem}
